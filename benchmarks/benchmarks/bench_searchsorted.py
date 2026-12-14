@@ -10,18 +10,21 @@ class SearchSorted(Benchmark):
         ['ordered', 'random'],                  # query order
         [False, True],                          # use sorter
         [42, 18122022],                         # seed
+        ['int32', 'float32', 'float64'],        # dtype
     ]
-    param_names = ['array_size', 'n_queries', 'query_order', 'use_sorter', 'seed']
+    param_names = ['array_size', 'n_queries', 'query_order', 'use_sorter', 'seed',
+                   'dtype']
 
-    def setup(self, array_size, n_queries, query_order, use_sorter, seed):
-        self.arr = np.arange(array_size, dtype=np.int32)
+    def setup(self, array_size, n_queries, query_order, use_sorter, seed, dtype):
+        self.arr = np.arange(array_size, dtype=dtype)
 
         rng = np.random.default_rng(seed)
 
         low = -array_size // 10
         high = array_size + array_size // 10
 
-        self.queries = rng.integers(low, high, size=n_queries, dtype=np.int32)
+        self.queries = rng.integers(low, high, size=n_queries,
+                                    dtype=np.int32).astype(dtype, copy=False)
         if query_order == 'ordered':
             self.queries.sort()
 
@@ -31,5 +34,6 @@ class SearchSorted(Benchmark):
         else:
             self.sorter = None
 
-    def time_searchsorted(self, array_size, n_queries, query_order, use_sorter, seed):
+    def time_searchsorted(self, array_size, n_queries, query_order, use_sorter, seed,
+                          dtype):
         np.searchsorted(self.arr, self.queries, sorter=self.sorter)
