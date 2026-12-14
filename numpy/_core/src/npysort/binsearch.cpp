@@ -11,6 +11,7 @@
 
 #include <array>
 #include <functional>  // for std::less and std::less_equal
+#include <type_traits>  // for std::conditional_t and std::is_same
 
 // Enumerators for the variant of binsearch
 enum arg_t
@@ -24,18 +25,35 @@ enum side_t
     right
 };
 
+// Branchless comparators for float and double
+template <typename T>
+struct branchless_float_cmp {
+    // NaN sorts to the end:  a is "less than" b if a is non-NaN and
+    // b <= a is false.  ``&`` in place of ``&&`` avoids a branch.
+    static constexpr int less(T a, T b) { return (a == a) & !(b <= a); }
+    // a is "less than or equal to" b if b is NaN or a <= b.
+    static constexpr int less_equal(T a, T b) { return (b != b) | (a <= b); }
+};
+
+// Mapping from tags to the comparators used by binsearch
+template <class Tag>
+using search_cmp_tag =
+        std::conditional_t<std::is_same<Tag, npy::float_tag>::value ||
+                                   std::is_same<Tag, npy::double_tag>::value,
+                           branchless_float_cmp<typename Tag::type>, Tag>;
+
 // Mapping from enumerators to comparators
 template <class Tag, side_t side>
 struct side_to_cmp;
 
 template <class Tag>
 struct side_to_cmp<Tag, left> {
-    static constexpr auto value = Tag::less;
+    static constexpr auto value = search_cmp_tag<Tag>::less;
 };
 
 template <class Tag>
 struct side_to_cmp<Tag, right> {
-    static constexpr auto value = Tag::less_equal;
+    static constexpr auto value = search_cmp_tag<Tag>::less_equal;
 };
 
 template <side_t side>
