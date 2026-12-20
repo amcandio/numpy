@@ -5,6 +5,7 @@
 #include "numpy/ndarraytypes.h"
 #include "numpy/npy_common.h"
 
+#include "npdef.hpp"
 #include "npy_binsearch.h"
 #include "npy_sort.h"
 #include "numpy_tag.hpp"
@@ -74,6 +75,16 @@ struct side_to_generic_cmp<right> {
  **                            NUMERIC SEARCHES                             **
  *****************************************************************************
  */
+static inline npy_intp
+binsearch_step(int cond, npy_intp step)
+{
+#if NP_HAS_BUILTIN(__builtin_unpredictable)
+    return __builtin_unpredictable(cond) ? step : 0;
+#else
+    return cond * step;
+#endif
+}
+
 template <class Tag, side_t side>
 static void
 binsearch(const char *arr, const char *key, char *ret, npy_intp arr_len,
@@ -159,7 +170,8 @@ binsearch(const char *arr, const char *key, char *ret, npy_intp arr_len,
 
         for (npy_intp i = batch; i < next_batch; ++i) {
             const T key_val = *(const T *)(key + i * key_str);
-            *(npy_intp *)(ret + i * ret_str) = cmp(first_mid_val, key_val) * first_half;
+            *(npy_intp *)(ret + i * ret_str) =
+                    binsearch_step(cmp(first_mid_val, key_val), first_half);
         }
 
         for (npy_intp len = arr_len >> 1; len > 0; len >>= 1) {
@@ -169,7 +181,7 @@ binsearch(const char *arr, const char *key, char *ret, npy_intp arr_len,
                 npy_intp &base = *(npy_intp *)(ret + i * ret_str);
                 const T mid_val = *(const T *)(base * arr_str + mid_offset);
                 const T key_val = *(const T *)(key + i * key_str);
-                base += cmp(mid_val, key_val) * half;
+                base += binsearch_step(cmp(mid_val, key_val), half);
             }
         }
 
@@ -209,7 +221,8 @@ argbinsearch(const char *arr, const char *key, const char *sort, char *ret,
 
         for (npy_intp i = batch; i < next_batch; ++i) {
             const T key_val = *(const T *)(key + i * key_str);
-            *(npy_intp *)(ret + i * ret_str) = cmp(first_mid_val, key_val) * first_half;
+            *(npy_intp *)(ret + i * ret_str) =
+                    binsearch_step(cmp(first_mid_val, key_val), first_half);
         }
 
         for (npy_intp len = arr_len >> 1; len > 0; len >>= 1) {
@@ -223,7 +236,7 @@ argbinsearch(const char *arr, const char *key, const char *sort, char *ret,
                 }
                 const T mid_val = *(const T *)(arr + mid_idx * arr_str);
                 const T key_val = *(const T *)(key + i * key_str);
-                base += cmp(mid_val, key_val) * half;
+                base += binsearch_step(cmp(mid_val, key_val), half);
             }
         }
 
