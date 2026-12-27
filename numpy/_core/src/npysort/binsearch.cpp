@@ -132,6 +132,7 @@ binsearch(const char *arr, const char *key, char *ret, npy_intp arr_len,
     */
 
     const npy_intp BATCH_SIZE = 256;
+    const npy_intp PREFETCH_KEYS_LIMIT = 16;
 
     const npy_intp first_half = arr_len - (arr_len >> 1);
     const T first_mid_val = *(const T *)(arr + (first_half - 1) * arr_str);
@@ -144,9 +145,20 @@ binsearch(const char *arr, const char *key, char *ret, npy_intp arr_len,
             *(npy_intp *)(ret + i * ret_str) = cmp(first_mid_val, key_val) * first_half;
         }
 
+        const bool prefetch = next_batch - batch < PREFETCH_KEYS_LIMIT;
+
         for (npy_intp len = arr_len >> 1; len > 0; len >>= 1) {
             const npy_intp half = len - (len >> 1);  // ceil(len / 2)
             const char *mid_offset = arr + (half - 1) * arr_str;
+            if (prefetch && len > 1) {
+                const npy_intp next_len = len >> 1;
+                const npy_intp next_half = next_len - (next_len >> 1);
+                for (npy_intp i = batch; i < next_batch; ++i) {
+                    const npy_intp base = *(npy_intp *)(ret + i * ret_str);
+                    NPY_PREFETCH(arr + (base + next_half - 1) * arr_str, 0, 3);
+                    NPY_PREFETCH(arr + (base + half + next_half - 1) * arr_str, 0, 3);
+                }
+            }
             for (npy_intp i = batch; i < next_batch; ++i) {
                 npy_intp &base = *(npy_intp *)(ret + i * ret_str);
                 const T mid_val = *(const T *)(base * arr_str + mid_offset);
@@ -178,6 +190,7 @@ argbinsearch(const char *arr, const char *key, const char *sort, char *ret,
     }
 
     const npy_intp BATCH_SIZE = 256;
+    const npy_intp PREFETCH_KEYS_LIMIT = 16;
 
     const npy_intp first_half = arr_len - (arr_len >> 1);
     const npy_intp first_mid_idx = *(const npy_intp *)(sort + (first_half - 1) * sort_str);
@@ -194,9 +207,20 @@ argbinsearch(const char *arr, const char *key, const char *sort, char *ret,
             *(npy_intp *)(ret + i * ret_str) = cmp(first_mid_val, key_val) * first_half;
         }
 
+        const bool prefetch = next_batch - batch < PREFETCH_KEYS_LIMIT;
+
         for (npy_intp len = arr_len >> 1; len > 0; len >>= 1) {
             const npy_intp half = len - (len >> 1);  // ceil(len / 2)
             const char *mid_offset = sort + (half - 1) * sort_str;
+            if (prefetch && len > 1) {
+                const npy_intp next_len = len >> 1;
+                const npy_intp next_half = next_len - (next_len >> 1);
+                for (npy_intp i = batch; i < next_batch; ++i) {
+                    const npy_intp base = *(npy_intp *)(ret + i * ret_str);
+                    NPY_PREFETCH(sort + (base + next_half - 1) * sort_str, 0, 3);
+                    NPY_PREFETCH(sort + (base + half + next_half - 1) * sort_str, 0, 3);
+                }
+            }
             for (npy_intp i = batch; i < next_batch; ++i) {
                 npy_intp &base = *(npy_intp *)(ret + i * ret_str);
                 const npy_intp mid_idx = *(const npy_intp *)(base * sort_str + mid_offset);
